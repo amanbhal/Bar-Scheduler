@@ -1,0 +1,1033 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BAR Study Goal Tracker</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for a smoother experience */
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Style for the 'ghost' image during drag */
+        .dragging {
+            opacity: 0.5;
+            background: #e0f2fe; /* Light blue */
+            border: 2px dashed #0284c7; /* Sky blue */
+        }
+        /* Style for the drop zones on hover */
+        .drag-over {
+            border: 2px dashed #0284c7;
+            background-color: #f0f9ff; /* Lighter blue */
+        }
+        /* Style for the task items in the daily list */
+        .task-item {
+            cursor: grab;
+            transition: all 0.2s ease;
+        }
+        /* Style for completed tasks */
+        .task-item.completed {
+            opacity: 0.6;
+        }
+        .task-item.completed .task-text {
+            text-decoration: line-through;
+        }
+        /* Style for passed days */
+        .past-day {
+            background-color: #f3f4f6; /* Lighter gray background */
+            color: #9ca3af; /* Gray text */
+            opacity: 0.8;
+            pointer-events: none; /* Disable dragging onto past days */
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800 p-4 md:p-8">
+
+    <div class="max-w-7xl mx-auto">
+        <!-- Header -->
+        <header class="mb-6">
+            <h1 class="text-3xl md:text-4xl font-bold text-gray-900">Sabhu's weekly schedule for slaying Feb 2026 CA BAR exam</h1>
+            <p class="text-lg text-gray-600">Drag goals from the bank to your weekly schedule.</p>
+        </header>
+
+        <!-- Weekly Progress & Action Buttons -->
+        <div class="mb-6 bg-white p-4 rounded-lg shadow-md">
+            <h2 class="text-xl font-semibold mb-3">
+                Weekly Progress 
+                <span id="weekly-date-range" class="text-base text-gray-500 font-normal ml-2"></span>
+            </h2>
+            <div class="flex items-center gap-4 mb-4">
+                <div class="flex-1 bg-gray-200 rounded-full h-4 relative overflow-hidden">
+                    <div id="progress-bar" class="bg-blue-600 h-full rounded-full transition-all duration-300" style="width: 0%;"></div>
+                </div>
+                <span id="progress-text" class="font-semibold text-gray-700">0 / 0 Goals</span>
+            </div>
+            
+            <div class="flex flex-wrap gap-3">
+                <!-- Archive Button (Saves progress for analytics) -->
+                <button id="archive-week-btn" class="px-4 py-2 bg-green-600 text-white rounded-md text-sm hover:bg-green-700 transition-colors">
+                    Archive Week Progress
+                </button>
+                
+                <!-- Reset Button (Clears schedule) -->
+                <button id="reset-week-btn" class="px-4 py-2 bg-red-600 text-white rounded-md text-sm hover:bg-red-700 transition-colors">
+                    Clear Week Schedule
+                </button>
+            </div>
+        </div>
+
+        <!-- Main Content: Sidebar + Planner -->
+        <div class="flex flex-col md:flex-row gap-8">
+
+            <!-- Sidebar: Weekly Goal Bank -->
+            <aside class="w-full md:w-1/3 lg:w-1/4">
+                <div class="bg-white p-4 rounded-lg shadow-md sticky top-8">
+                    <h2 class="text-2xl font-semibold mb-4 border-b pb-2">Goal Bank</h2>
+                    <p class="text-sm text-gray-500 mb-4">Drag these onto your days:</p>
+                    <div id="goal-bank" class="space-y-3">
+                        <!-- Goals will be added here by JS -->
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Daily Planner -->
+            <main id="daily-planner-container" class="flex-1 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                <!-- Days will be added here by JS -->
+            </main>
+
+        </div>
+        
+        <!-- --- Analytics Section --- -->
+        <div class="mt-12">
+            <h2 class="text-3xl font-bold text-gray-900 mb-6">Study Progress Analytics</h2>
+            <div class="bg-white p-6 rounded-lg shadow-xl">
+                <div class="flex justify-between items-center mb-4 border-b pb-3">
+                    <h3 class="text-xl font-semibold text-gray-700">Historical Tracking</h3>
+                    <div class="flex space-x-2">
+                        <button id="view-totals-btn" class="px-4 py-2 text-sm rounded-full bg-blue-600 text-white hover:bg-blue-700 transition-colors">
+                            View Totals
+                        </button>
+                        <button id="view-subjects-btn" class="px-4 py-2 text-sm rounded-full bg-gray-200 text-gray-700 hover:bg-gray-300 transition-colors">
+                            View Subjects
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Analytics Display Area -->
+                <div id="analytics-display" class="min-h-[100px] text-gray-500">
+                    <p>No completed weeks archived yet. Click "Archive Week Progress" to see your data here!</p>
+                </div>
+            </div>
+        </div>
+        <!-- --- End Analytics Section --- -->
+    </div>
+
+    <!-- Floating Message Box (Custom alert/confirmation replacement) -->
+    <div id="message-box-container" class="fixed bottom-4 right-4 z-[100] space-y-2">
+        <!-- Messages will appear here -->
+    </div>
+
+    <!-- Modal for adding subject -->
+    <div id="subject-modal" class="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full hidden z-50 flex items-center justify-center">
+        <div class="bg-white p-6 rounded-lg shadow-xl w-11/12 md:w-1/3">
+            <h3 id="modal-title" class="text-xl font-semibold mb-4">Add Details</h3>
+            
+            <!-- Questions Input -->
+            <div id="questions-input-group" class="mb-4 hidden">
+                <label for="questions-input" class="block text-sm font-medium text-gray-700 mb-1">Number of Questions</label>
+                <input type="number" id="questions-input" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="e.g., 30">
+            </div>
+
+            <!-- Subject Dropdown -->
+            <div id="subject-input-group" class="mb-4 hidden">
+                <label for="subject-select" class="block text-sm font-medium text-gray-700 mb-1">Subject</label>
+                <select id="subject-select" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <!-- Options populated by JS -->
+                </select>
+            </div>
+
+            <!-- Resource Input -->
+            <div id="resource-input-group" class="mb-4 hidden">
+                <label for="resource-input" class="block text-sm font-medium text-gray-700 mb-1">Resource</label>
+                <input type="text" id="resource-input" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="e.g., Adaptibar, Baressay">
+            </div>
+
+            <div class="mt-6 flex justify-end gap-3">
+                <button id="modal-cancel-btn" class="px-4 py-2 bg-gray-300 text-gray-800 rounded-md hover:bg-gray-400 transition-colors">
+                    Cancel
+                </button>
+                <button id="modal-add-btn" class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors">
+                    Add Goal
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- DATA & ELEMENTS ---
+            const goalBankContainer = document.getElementById('goal-bank');
+            const mainPlanner = document.getElementById('daily-planner-container');
+            const progressBar = document.getElementById('progress-bar');
+            const progressText = document.getElementById('progress-text');
+            const weeklyDateRangeEl = document.getElementById('weekly-date-range');
+            
+            // New Buttons
+            const archiveWeekBtn = document.getElementById('archive-week-btn');
+            const resetWeekBtn = document.getElementById('reset-week-btn');
+
+            // Analytics elements
+            const analyticsDisplay = document.getElementById('analytics-display');
+            const viewTotalsBtn = document.getElementById('view-totals-btn');
+            const viewSubjectsBtn = document.getElementById('view-subjects-btn');
+            const messageBoxContainer = document.getElementById('message-box-container');
+
+            // Modal elements
+            const subjectModal = document.getElementById('subject-modal');
+            const modalTitle = document.getElementById('modal-title');
+            const subjectInputGroup = document.getElementById('subject-input-group');
+            const subjectSelect = document.getElementById('subject-select'); // Changed from input to select
+            const questionsInputGroup = document.getElementById('questions-input-group');
+            const questionsInput = document.getElementById('questions-input');
+            const resourceInputGroup = document.getElementById('resource-input-group');
+            const resourceInput = document.getElementById('resource-input');
+            const modalAddBtn = document.getElementById('modal-add-btn');
+            const modalCancelBtn = document.getElementById('modal-cancel-btn');
+
+            // Master list of BAR subjects
+            const barSubjects = [
+                "Mixed",
+                "Business Associations",
+                "Civil Procedure",
+                "Community Property",
+                "Constitutional Law",
+                "Contracts",
+                "Criminal Law and Procedure",
+                "Evidence",
+                "Professional Responsibility",
+                "Real Property",
+                "Remedies",
+                "Torts",
+                "Trusts",
+                "Wills"
+            ];
+
+            // Master list of weekly goals 
+            const weeklyGoalTemplates = [
+                { id: 'wg-12', title: 'Rule Memorization', color: 'bg-red-100', type: 'Memorization', needsSubject: true, needsQuestions: false, needsResource: false }, 
+                { id: 'wg-2', title: 'MBEs', color: 'bg-blue-200', type: 'MBE', needsSubject: true, needsQuestions: true, needsResource: false }, // RENAMED
+                { id: 'wg-3', title: 'MBE Review', color: 'bg-blue-100', type: 'Review', needsSubject: true, needsQuestions: false, needsResource: false },
+                { id: 'wg-4', title: 'Essay: Outline', color: 'bg-green-100', type: 'Essay', needsSubject: true, needsQuestions: false, needsResource: false },
+                { id: 'wg-5', title: 'Essay: Write', color: 'bg-green-200', type: 'Essay', needsSubject: true, needsQuestions: false, needsResource: false },
+                { id: 'wg-6', title: 'Essay: Review', color: 'bg-green-100', type: 'Essay', needsSubject: true, needsQuestions: false, needsResource: false }, // RENAMED
+                { id: 'wg-7', title: 'PT: Write', color: 'bg-indigo-200', type: 'PT', needsSubject: false, needsQuestions: false, needsResource: false },
+                { id: 'wg-8', title: 'PT: Review', color: 'bg-indigo-100', type: 'PT', needsSubject: false, needsQuestions: false, needsResource: false }, // RENAMED
+                { id: 'wg-9', title: 'Ed: Lecture', color: 'bg-purple-200', type: 'Lecture', needsSubject: true, needsQuestions: false, needsResource: false },
+                { id: 'wg-11', title: 'Mistake Review', color: 'bg-yellow-100', type: 'Review', needsSubject: true, needsQuestions: false, needsResource: true },
+            ];
+
+            const daysOfWeek = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+            const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+
+            let draggedItem = null; 
+            let weeklyAnalyticsHistory = []; // Stores accumulated data from past weeks
+            let currentAnalyticsView = 'totals'; // 'totals' or 'subjects'
+
+            // --- DATE UTILITIES ---
+
+            // Helper to get the current week's dates starting from Monday
+            function getWeekStartAndDates() {
+                const today = new Date();
+                const date = new Date(today);
+                
+                let day = date.getDay();
+                let diff = date.getDate() - day + (day === 0 ? -6 : 1); 
+
+                const monday = new Date(date.setDate(diff));
+                
+                const dates = [];
+                for (let i = 0; i < 7; i++) {
+                    const d = new Date(monday);
+                    d.setDate(monday.getDate() + i);
+                    dates.push(d);
+                }
+                
+                const startDate = dates[0];
+                const endDate = dates[6];
+                
+                const formatDateRange = (d) => `${d.toLocaleString('en-US', { month: 'short' })} ${d.getDate()}`;
+                
+                return { 
+                    dates: dates, 
+                    weekRange: `${formatDateRange(startDate)} - ${formatDateRange(endDate)}`,
+                    // Return the week key (unique ID) for analytics persistence
+                    weekKey: `${startDate.getFullYear()}-${startDate.getMonth() + 1}-${startDate.getDate()}`,
+                    today: new Date(today.setHours(0, 0, 0, 0)) // Today's date at midnight for comparison
+                };
+            }
+
+            Date.prototype.isPast = function(referenceDate) {
+                const d = new Date(this);
+                d.setHours(0, 0, 0, 0);
+                return d < referenceDate;
+            };
+
+            let currentWeekData = null; // Store the calculated dates and key
+
+            // --- UI FUNCTIONS ---
+
+            // Show a custom, temporary message box (replaces alert/confirm)
+            function showMessageBox(message, type = 'blue', actionCallback = null) {
+                const colors = {
+                    green: { bg: 'bg-green-500', text: 'text-white' },
+                    red: { bg: 'bg-red-600', text: 'text-white' },
+                    yellow: { bg: 'bg-yellow-500', text: 'text-white' },
+                    blue: { bg: 'bg-blue-500', text: 'text-white' }
+                };
+
+                const color = colors[type] || colors.blue;
+                const messageEl = document.createElement('div');
+                messageEl.className = `p-4 rounded-lg shadow-xl ${color.bg} ${color.text} text-sm flex items-center justify-between w-full md:w-80 transition-opacity duration-300 opacity-0`;
+                
+                let buttonHTML = '';
+                if (actionCallback) {
+                    buttonHTML = `
+                        <div class="flex items-center space-x-2 ml-4">
+                            <button class="confirm-btn font-bold hover:underline">Clear Anyway</button>
+                            <button class="close-btn text-lg">&times;</button>
+                        </div>
+                    `;
+                } else {
+                    buttonHTML = `<button class="close-btn text-lg ml-4">&times;</button>`;
+                }
+                
+                messageEl.innerHTML = `
+                    <span class="flex-1">${message}</span>
+                    ${buttonHTML}
+                `;
+
+                // Add to container and fade in
+                messageBoxContainer.appendChild(messageEl);
+                setTimeout(() => messageEl.classList.remove('opacity-0'), 10);
+
+                const removeMessage = () => {
+                    messageEl.classList.add('opacity-0');
+                    setTimeout(() => messageEl.remove(), 300);
+                };
+
+                // Auto-hide after 5 seconds if no action is required
+                if (!actionCallback) {
+                    setTimeout(removeMessage, 5000);
+                }
+
+                messageEl.querySelector('.close-btn').addEventListener('click', removeMessage);
+
+                if (actionCallback) {
+                    messageEl.querySelector('.confirm-btn').addEventListener('click', () => {
+                        actionCallback();
+                        removeMessage();
+                    });
+                }
+            }
+            
+            // Populate the subject dropdown with BAR subjects
+            function populateSubjectDropdown() {
+                // Clear existing options
+                subjectSelect.innerHTML = '';
+                
+                // Add a default prompt option
+                const defaultOption = document.createElement('option');
+                defaultOption.value = '';
+                defaultOption.textContent = 'Select Subject...';
+                defaultOption.disabled = true;
+                defaultOption.selected = true;
+                subjectSelect.appendChild(defaultOption);
+
+                barSubjects.forEach(subject => {
+                    const option = document.createElement('option');
+                    option.value = subject;
+                    option.textContent = subject;
+                    subjectSelect.appendChild(option);
+                });
+            }
+
+
+            // Initialize the app
+            function initializeApp() {
+                // Populate the subject dropdown
+                populateSubjectDropdown();
+
+                // Calculate and display the week dates
+                currentWeekData = getWeekStartAndDates();
+                weeklyDateRangeEl.textContent = `(${currentWeekData.weekRange})`;
+                
+                // Populate Goal Bank
+                weeklyGoalTemplates.forEach(goal => {
+                    const goalEl = createGoalBankElement(goal);
+                    goalBankContainer.appendChild(goalEl);
+                });
+
+                // Populate Days
+                currentWeekData.dates.forEach((date, index) => {
+                    const dayName = daysOfWeek[index];
+                    const isPastDay = date.isPast(currentWeekData.today); 
+                    const dayEl = createDayElement(dayName, date, isPastDay);
+                    mainPlanner.appendChild(dayEl);
+                });
+
+                // Add event listeners for drop zones
+                addDropZoneListeners();
+                
+                // Add modal listeners
+                modalCancelBtn.addEventListener('click', closeModal);
+                modalAddBtn.addEventListener('click', handleModalAdd);
+
+                // Add analytics listeners
+                viewTotalsBtn.addEventListener('click', () => { currentAnalyticsView = 'totals'; renderAnalytics(); });
+                viewSubjectsBtn.addEventListener('click', () => { currentAnalyticsView = 'subjects'; renderAnalytics(); });
+
+                // Add new button listeners
+                archiveWeekBtn.addEventListener('click', archiveWeek);
+                resetWeekBtn.addEventListener('click', resetWeek);
+
+                // Load saved data
+                loadState();
+                updateProgress();
+            }
+
+            // Create a goal bank item
+            function createGoalBankElement(goal) {
+                const el = document.createElement('div');
+                el.className = `task-item p-3 rounded-md shadow-sm cursor-grab ${goal.color} text-gray-800 text-sm`;
+                el.draggable = true;
+                el.textContent = goal.title;
+                el.dataset.goalId = goal.id;
+                el.dataset.title = goal.title;
+                el.dataset.color = goal.color;
+                el.dataset.type = goal.type; 
+
+                el.addEventListener('dragstart', (e) => {
+                    draggedItem = el;
+                    e.dataTransfer.setData('text/plain', JSON.stringify({
+                        id: goal.id,
+                        title: goal.title,
+                        color: goal.color,
+                        type: goal.type, 
+                        needsSubject: goal.needsSubject,
+                        needsQuestions: goal.needsQuestions,
+                        needsResource: goal.needsResource
+                    }));
+                    setTimeout(() => {
+                        el.classList.add('dragging');
+                    }, 0);
+                });
+
+                el.addEventListener('dragend', () => {
+                    draggedItem.classList.remove('dragging');
+                    draggedItem = null;
+                });
+                return el;
+            }
+
+            // Create a daily planner column
+            function createDayElement(day, date, isPastDay) {
+                const formattedDate = `${date.getMonth() + 1}/${date.getDate()}`;
+                const pastDayClass = isPastDay ? 'past-day' : 'bg-white';
+                
+                const el = document.createElement('div');
+                el.className = `day-column p-4 rounded-lg shadow-lg min-h-[300px] flex flex-col ${pastDayClass}`; 
+                el.dataset.day = day;
+                el.dataset.date = date.toISOString().split('T')[0]; 
+                
+                const isWeekday = weekdays.includes(day);
+
+                let tasksHTML;
+                if (isWeekday) {
+                    tasksHTML = `
+                        <div class="flex flex-col gap-3 flex-1"> 
+                            <div class="border border-gray-200 rounded-lg p-2">
+                                <h4 class="text-sm font-medium text-gray-700 mb-1 border-b border-gray-200 pb-1">🌅 Morning</h4>
+                                <div class="task-section day-tasks morning-tasks space-y-2 pt-1">
+                                </div>
+                            </div>
+                            <div class="border border-gray-200 rounded-lg p-2">
+                                <h4 class="text-sm font-medium text-gray-700 mb-1 border-b border-gray-200 pb-1">🌃 Evening</h4>
+                                <div class="task-section day-tasks evening-tasks space-y-2 pt-1">
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    tasksHTML = `
+                        <div class="task-section day-tasks full-day-tasks space-y-3 p-2 border border-gray-200 rounded-lg flex-1">
+                        </div>
+                    `;
+                }
+                
+                el.innerHTML = `
+                    <h3 class="text-xl font-semibold mb-4 text-gray-900 border-b pb-2">
+                        ${day} <span class="text-base font-normal text-gray-500 ml-1">(${formattedDate})</span>
+                    </h3>
+                    ${tasksHTML}
+                `;
+
+                if (isPastDay) {
+                    el.addEventListener('dragover', (e) => e.preventDefault());
+                    el.addEventListener('drop', (e) => e.preventDefault());
+                }
+
+                return el;
+            }
+
+            // Add drop zone listeners to each day column
+            function addDropZoneListeners() {
+                const dropZones = document.querySelectorAll('.day-column:not(.past-day) .task-section');
+                
+                dropZones.forEach(zone => {
+                    zone.addEventListener('dragover', (e) => {
+                        e.preventDefault(); 
+                        zone.classList.add('drag-over');
+                    });
+                    zone.addEventListener('dragleave', () => {
+                        zone.classList.remove('drag-over');
+                    });
+                    zone.addEventListener('drop', (e) => {
+                        e.preventDefault();
+                        zone.classList.remove('drag-over');
+                        const data = JSON.parse(e.dataTransfer.getData('text/plain'));
+                        
+                        const dayColumn = zone.closest('.day-column');
+                        if (!dayColumn) return; 
+
+                        const taskList = zone; 
+                        const day = dayColumn.dataset.day; 
+
+                        const dropZoneClass = zone.classList.contains('morning-tasks') ? 'morning-tasks' :
+                                              zone.classList.contains('evening-tasks') ? 'evening-tasks' :
+                                              'full-day-tasks';
+                        let slot = 'full';
+                        if (dropZoneClass === 'morning-tasks') slot = 'morning';
+                        if (dropZoneClass === 'evening-tasks') slot = 'evening';
+
+                        if (data.needsSubject || data.needsQuestions || data.needsResource) {
+                            openModal(data, day, slot); 
+                        } else {
+                            const dailyTaskEl = createDailyTaskElement(data.title, data.color, false, data.type, slot);
+                            taskList.appendChild(dailyTaskEl);
+                            updateProgress();
+                            saveState();
+                        }
+                    });
+                });
+            }
+
+            // Create a new task element for the daily list
+            function createDailyTaskElement(title, color, isCompleted, type, slot) {
+                const el = document.createElement('div');
+                const uniqueId = `task-${Date.now()}-${Math.random()}`;
+                el.className = `daily-task p-3 rounded-md shadow-sm flex items-center justify-between text-sm ${color}`;
+                if (isCompleted) {
+                    el.classList.add('completed');
+                }
+                el.dataset.slot = slot; 
+                el.dataset.type = type; 
+                el.dataset.titleContent = title; 
+
+                el.innerHTML = `
+                    <div class="flex items-center gap-2 flex-1">
+                        <input type="checkbox" id="${uniqueId}" class="task-checkbox h-4 w-4 rounded text-blue-600 focus:ring-blue-500" ${isCompleted ? 'checked' : ''}>
+                        <label for="${uniqueId}" class="task-text flex-1">${title}</label>
+                    </div>
+                    <button class="delete-task text-gray-500 hover:text-red-600 ml-2 text-lg">&times;</button>
+                `;
+
+                // Add listeners for completion and deletion
+                el.querySelector('.task-checkbox').addEventListener('change', (e) => {
+                    el.classList.toggle('completed', e.target.checked);
+                    updateProgress();
+                    saveState();
+                });
+
+                el.querySelector('.delete-task').addEventListener('click', () => {
+                    el.remove();
+                    updateProgress();
+                    saveState();
+                });
+
+                return el;
+            }
+
+
+            // --- Modal Functions (Updated to use subjectSelect) ---
+            function openModal(goalData, day, slot) { 
+                modalTitle.textContent = `Add Details for: ${goalData.title}`;
+                
+                // Reset inputs/select
+                questionsInput.value = '';
+                resourceInput.value = '';
+                subjectSelect.value = ''; // Reset dropdown
+
+                // Determine which fields to show based on the goal template
+                const needsSubject = goalData.needsSubject || goalData.type === 'Memorization'; 
+                
+                if (goalData.needsQuestions) { questionsInputGroup.classList.remove('hidden'); } else { questionsInputGroup.classList.add('hidden'); }
+                if (needsSubject) { subjectInputGroup.classList.remove('hidden'); } else { subjectInputGroup.classList.add('hidden'); }
+                if (goalData.needsResource) { resourceInputGroup.classList.remove('hidden'); } else { resourceInputGroup.classList.add('hidden'); }
+                
+                subjectModal.dataset.goalData = JSON.stringify(goalData);
+                subjectModal.dataset.day = day;
+                subjectModal.dataset.slot = slot; 
+                
+                subjectModal.classList.remove('hidden');
+                
+                // Focus based on needs
+                if (goalData.needsQuestions) {
+                    questionsInput.focus();
+                } else if (needsSubject) {
+                    subjectSelect.focus(); // Focus the new select element
+                } else if (goalData.needsResource) {
+                    resourceInput.focus();
+                }
+            }
+
+            function closeModal() {
+                subjectModal.classList.add('hidden');
+                subjectInputGroup.classList.add('hidden');
+                questionsInputGroup.classList.add('hidden');
+                resourceInputGroup.classList.add('hidden');
+                subjectModal.dataset.goalData = '';
+                subjectModal.dataset.day = '';
+                subjectModal.dataset.slot = ''; 
+            }
+
+            function handleModalAdd() {
+                const goalData = JSON.parse(subjectModal.dataset.goalData);
+                const day = subjectModal.dataset.day;
+                const slot = subjectModal.dataset.slot; 
+                
+                // Determine if a subject is needed (including for the new Memorization task)
+                const needsSubject = goalData.needsSubject || goalData.type === 'Memorization'; 
+                
+                // Get value from the dropdown
+                const subjectName = needsSubject ? subjectSelect.value : '';
+                
+                const questionCount = questionsInput.value.trim();
+                const resourceName = resourceInput.value.trim();
+
+                let newTitle = goalData.title;
+
+                // Simple validation for subject
+                if (needsSubject && !subjectName) {
+                    showMessageBox('Please select a subject before adding the goal.', 'red');
+                    return; 
+                }
+
+                if (goalData.needsQuestions && needsSubject) {
+                    const qCount = questionCount || '...'; 
+                    
+                    // Logic updated for the new, shorter "MBEs" title
+                    newTitle = `${goalData.title} (${qCount} Qs) - ${subjectName}`;
+                
+                } else if (needsSubject && goalData.needsResource) {
+                    const rName = resourceName || '...';
+                    newTitle = `${goalData.title} - ${subjectName} (${rName})`;
+
+                } else if (needsSubject) {
+                    // This handles Rule Memorization and other subject-only tasks
+                    newTitle = `${goalData.title} - ${subjectName}`;
+                }
+
+                let taskListClass = 'full-day-tasks';
+                if (slot === 'morning') taskListClass = 'morning-tasks';
+                if (slot === 'evening') taskListClass = 'evening-tasks';
+
+                const dayColumn = document.querySelector(`.day-column[data-day="${day}"]`);
+                const taskList = dayColumn ? dayColumn.querySelector(`.${taskListClass}`) : null;
+                
+                if (taskList) {
+                    const dailyTaskEl = createDailyTaskElement(newTitle, goalData.color, false, goalData.type, slot); 
+                    taskList.appendChild(dailyTaskEl);
+                    updateProgress();
+                    saveState();
+                }
+
+                closeModal();
+            }
+
+
+            // Update the progress bar and text (unchanged)
+            function updateProgress() {
+                const allTasks = document.querySelectorAll('.task-checkbox');
+                const completedTasks = document.querySelectorAll('.task-checkbox:checked');
+                
+                const total = allTasks.length;
+                const completed = completedTasks.length;
+
+                let percent = 0;
+                if (total > 0) {
+                    percent = (completed / total) * 100;
+                }
+
+                progressBar.style.width = `${percent}%`;
+                progressText.textContent = `${completed} / ${total} Goals`;
+            }
+            
+            // --- PERSISTENCE (localStorage) ---
+
+            // Save the current state to localStorage
+            function saveState() {
+                const dailyTasks = {};
+                document.querySelectorAll('.day-column').forEach(col => {
+                    const date = col.dataset.date;
+                    const tasks = [];
+                    col.querySelectorAll('.daily-task').forEach(task => {
+                        tasks.push({
+                            title: task.dataset.titleContent, 
+                            color: task.className.split(' ').find(c => c.startsWith('bg-')), 
+                            isCompleted: task.querySelector('.task-checkbox').checked,
+                            type: task.dataset.type, 
+                            slot: task.dataset.slot
+                        });
+                    });
+                    dailyTasks[date] = tasks; 
+                });
+                
+                localStorage.setItem('barPlannerState', JSON.stringify(dailyTasks));
+                localStorage.setItem('barAnalyticsHistory', JSON.stringify(weeklyAnalyticsHistory));
+            }
+            
+            // Load state from localStorage
+            function loadState() {
+                const savedState = localStorage.getItem('barPlannerState');
+                if (savedState) {
+                    const dailyTasks = JSON.parse(savedState);
+                    document.querySelectorAll('.day-column').forEach(col => {
+                        const dateKey = col.dataset.date;
+                        if (dailyTasks[dateKey]) {
+                            col.querySelectorAll('.task-section').forEach(ts => ts.innerHTML = ''); 
+
+                            dailyTasks[dateKey].forEach(task => {
+                                const taskEl = createDailyTaskElement(task.title, task.color, task.isCompleted, task.type, task.slot); 
+                                
+                                let targetContainer;
+                                if (task.slot === 'morning') {
+                                    targetContainer = col.querySelector('.morning-tasks');
+                                } else if (task.slot === 'evening') {
+                                    targetContainer = col.querySelector('.evening-tasks');
+                                } else {
+                                    targetContainer = col.querySelector('.full-day-tasks');
+                                }
+                                
+                                if (targetContainer) {
+                                    targetContainer.appendChild(taskEl);
+                                }
+                            });
+                        }
+                    });
+                }
+
+                const savedHistory = localStorage.getItem('barAnalyticsHistory');
+                if (savedHistory) {
+                    weeklyAnalyticsHistory = JSON.parse(savedHistory);
+                }
+                renderAnalytics(); 
+            }
+
+            // --- ANALYTICS LOGIC (Archiving and Resetting) ---
+            
+            function parseTaskTitle(taskEl) {
+                const title = taskEl.dataset.titleContent;
+                const type = taskEl.dataset.type;
+                const result = { type, subject: 'General', count: 1 };
+                
+                // 1. Extract Subject
+                // This regex is simplified to capture the subject name that follows " - " 
+                const subjectMatch = title.match(/ - ([^()]+)(?:\s\()?/); 
+                if (subjectMatch) {
+                    let subject = subjectMatch[1].trim();
+                    
+                    // Filter out the resource name if it was appended (e.g., "Torts (Adaptibar)")
+                    const resourceIndex = subject.indexOf(' (');
+                    if (resourceIndex !== -1) {
+                         subject = subject.substring(0, resourceIndex).trim();
+                    }
+                    result.subject = subject;
+                }
+
+                // 2. Extract Quantity (Specific for MBE)
+                if (type === 'MBE') {
+                    // Look for the format "MBEs (30 Qs)"
+                    const countMatch = title.match(/\((\d+) Qs\)/);
+                    if (countMatch && countMatch[1]) {
+                        result.count = parseInt(countMatch[1], 10);
+                    }
+                }
+                
+                return result;
+            }
+
+            // Summarizes all completed tasks for the current week
+            function calculateWeekSummary() {
+                const summary = {
+                    week: currentWeekData.weekRange,
+                    mbeQuestions: 0,
+                    essayCount: 0,
+                    ptCount: 0,
+                    lectureCount: 0,
+                    memorizationCount: 0, // Tracking memorization
+                    subjectBreakdown: {}
+                };
+
+                const completedTasks = document.querySelectorAll('.daily-task .task-checkbox:checked');
+
+                completedTasks.forEach(checkbox => {
+                    const taskEl = checkbox.closest('.daily-task');
+                    if (!taskEl) return;
+
+                    const data = parseTaskTitle(taskEl);
+                    const subject = data.subject || 'General';
+
+                    if (!summary.subjectBreakdown[subject]) {
+                        summary.subjectBreakdown[subject] = {
+                            mbeQuestions: 0,
+                            essayCount: 0,
+                            ptCount: 0,
+                            lectureCount: 0,
+                            reviewCount: 0,
+                            memorizationCount: 0 // Tracking memorization in breakdown
+                        };
+                    }
+
+                    if (data.type === 'MBE') {
+                        summary.mbeQuestions += data.count;
+                        summary.subjectBreakdown[subject].mbeQuestions += data.count;
+                    } else if (data.type === 'Essay') {
+                        summary.essayCount += data.count;
+                        summary.subjectBreakdown[subject].essayCount += data.count;
+                    } else if (data.type === 'PT') {
+                        summary.ptCount += data.count;
+                        summary.subjectBreakdown[subject].ptCount += data.count;
+                    } else if (data.type === 'Lecture') {
+                        summary.lectureCount += data.count;
+                        summary.subjectBreakdown[subject].lectureCount += data.count;
+                    } else if (data.type === 'Review') {
+                        summary.subjectBreakdown[subject].reviewCount += data.count;
+                    } else if (data.type === 'Memorization') {
+                        summary.memorizationCount += data.count; // Assuming count is 1 per task
+                        summary.subjectBreakdown[subject].memorizationCount += data.count;
+                    }
+                });
+
+                return summary;
+            }
+
+            function archiveWeek() {
+                const summary = calculateWeekSummary();
+                const weekKey = currentWeekData.weekKey;
+
+                // Only archive if there's any completed work
+                if (summary.mbeQuestions === 0 && summary.essayCount === 0 && summary.ptCount === 0 && summary.lectureCount === 0 && summary.memorizationCount === 0) {
+                    showMessageBox("No completed goals found this week. Archiving skipped.", 'yellow');
+                    return;
+                }
+
+                // Check if this week already exists in history
+                const existingIndex = weeklyAnalyticsHistory.findIndex(item => item.weekKey === weekKey);
+
+                // Ensure the new entry has the required fields, even if zero
+                const newEntry = { 
+                    ...summary, 
+                    weekKey: weekKey,
+                    memorizationCount: summary.memorizationCount // Ensure new field is present
+                };
+
+                if (existingIndex !== -1) {
+                    // Override existing data for this week
+                    weeklyAnalyticsHistory[existingIndex] = newEntry;
+                    showMessageBox(`Progress for ${summary.week} has been successfully updated in analytics.`, 'green');
+                } else {
+                    // Add new week data
+                    weeklyAnalyticsHistory.push(newEntry);
+                    showMessageBox(`Progress for ${summary.week} has been successfully archived!`, 'green');
+                }
+                
+                saveState(); // Saves the updated weeklyAnalyticsHistory
+                renderAnalytics(); // Refresh analytics display
+            }
+
+            function clearSchedule() {
+                // Clear current state and localStorage
+                localStorage.removeItem('barPlannerState');
+                
+                document.querySelectorAll('.task-section').forEach(list => {
+                    list.innerHTML = '';
+                });
+                
+                // Update UI
+                updateProgress();
+                showMessageBox("Weekly schedule cleared successfully!", 'green');
+            }
+
+            function resetWeek() {
+                // Check if tasks were completed
+                const completedTasks = document.querySelectorAll('.task-checkbox:checked').length;
+                const weekKey = currentWeekData.weekKey;
+
+                // Check if this week's data has been archived
+                const isArchived = weeklyAnalyticsHistory.some(item => item.weekKey === weekKey);
+                
+                if (completedTasks > 0 && !isArchived) {
+                    // Case 1: Completed tasks exist, but no archive entry yet
+                    showMessageBox(
+                        "Warning: You have **completed goals** but haven't archived them. Click 'Archive Week Progress' first to save your data before clearing the schedule.", 
+                        'red', 
+                        // Callback for "Clear Anyway"
+                        () => clearSchedule()
+                    );
+                } else {
+                    // Case 2: No completed tasks, or tasks are completed AND archived. Just clear.
+                    clearSchedule();
+                }
+            }
+
+
+            // Renders the historical analytics data
+            function renderAnalytics() {
+                if (weeklyAnalyticsHistory.length === 0) {
+                    analyticsDisplay.innerHTML = '<p>No completed weeks archived yet. Click "Archive Week Progress" to see your data here!</p>';
+                    viewTotalsBtn.classList.remove('bg-blue-600', 'text-white');
+                    viewTotalsBtn.classList.add('bg-gray-200', 'text-gray-700');
+                    viewSubjectsBtn.classList.remove('bg-blue-600', 'text-white');
+                    viewSubjectsBtn.classList.add('bg-gray-200', 'text-gray-700');
+                    return;
+                }
+                
+                let contentHTML = '';
+                
+                // Toggle button active states
+                viewTotalsBtn.classList.toggle('bg-blue-600', currentAnalyticsView === 'totals');
+                viewTotalsBtn.classList.toggle('text-white', currentAnalyticsView === 'totals');
+                viewTotalsBtn.classList.toggle('bg-gray-200', currentAnalyticsView !== 'totals');
+                viewTotalsBtn.classList.toggle('text-gray-700', currentAnalyticsView !== 'totals');
+
+                viewSubjectsBtn.classList.toggle('bg-blue-600', currentAnalyticsView === 'subjects');
+                viewSubjectsBtn.classList.toggle('text-white', currentAnalyticsView === 'subjects');
+                viewSubjectsBtn.classList.toggle('bg-gray-200', currentAnalyticsView !== 'subjects');
+                viewSubjectsBtn.classList.toggle('text-gray-700', currentAnalyticsView !== 'subjects');
+
+
+                if (currentAnalyticsView === 'totals') {
+                    // Calculate GRAND totals
+                    const grandTotals = weeklyAnalyticsHistory.reduce((acc, week) => {
+                        acc.mbeQuestions += week.mbeQuestions || 0;
+                        acc.essayCount += week.essayCount || 0;
+                        acc.ptCount += week.ptCount || 0;
+                        acc.lectureCount += week.lectureCount || 0;
+                        acc.memorizationCount += week.memorizationCount || 0; // Include new total
+                        return acc;
+                    }, { mbeQuestions: 0, essayCount: 0, ptCount: 0, lectureCount: 0, memorizationCount: 0 });
+
+                    contentHTML += `
+                        <h4 class="text-lg font-bold mb-4">Total Cumulative Progress (${weeklyAnalyticsHistory.length} Weeks)</h4>
+                        <div class="grid grid-cols-2 md:grid-cols-5 gap-4 text-center">
+                            <div class="p-3 bg-blue-50 rounded-lg shadow-sm">
+                                <p class="text-3xl font-extrabold text-blue-800">${grandTotals.mbeQuestions}</p>
+                                <p class="text-sm text-blue-600 mt-1">MBE Questions</p>
+                            </div>
+                            <div class="p-3 bg-red-50 rounded-lg shadow-sm">
+                                <p class="text-3xl font-extrabold text-red-800">${grandTotals.memorizationCount}</p>
+                                <p class="text-sm text-red-600 mt-1">Memorization Sessions</p>
+                            </div>
+                            <div class="p-3 bg-green-50 rounded-lg shadow-sm">
+                                <p class="text-3xl font-extrabold text-green-800">${grandTotals.essayCount}</p>
+                                <p class="text-sm text-green-600 mt-1">Essays Written/Reviewed</p>
+                            </div>
+                            <div class="p-3 bg-indigo-50 rounded-lg shadow-sm">
+                                <p class="text-3xl font-extrabold text-indigo-800">${grandTotals.ptCount}</p>
+                                <p class="text-sm text-indigo-600 mt-1">PTs Written/Reviewed</p>
+                            </div>
+                            <div class="p-3 bg-purple-50 rounded-lg shadow-sm">
+                                <p class="text-3xl font-extrabold text-purple-800">${grandTotals.lectureCount}</p>
+                                <p class="text-sm text-purple-600 mt-1">Lectures Completed</p>
+                            </div>
+                        </div>
+                    `;
+
+                    // Weekly breakdown for context
+                    contentHTML += `<h4 class="text-lg font-bold my-4 mt-6">Weekly Totals History (Newest First)</h4>`;
+                    weeklyAnalyticsHistory.slice().reverse().forEach((week, index) => {
+                         contentHTML += `
+                            <div class="border-b last:border-b-0 py-2">
+                                <p class="font-semibold text-gray-800">${week.week}:</p>
+                                <p class="text-sm text-gray-600 ml-3">
+                                    MBE Qs: ${week.mbeQuestions || 0} | 
+                                    Memorization: ${week.memorizationCount || 0} |
+                                    Essays: ${week.essayCount || 0} | 
+                                    PTs: ${week.ptCount || 0} | 
+                                    Lectures: ${week.lectureCount || 0}
+                                </p>
+                            </div>
+                         `;
+                    });
+
+                } else if (currentAnalyticsView === 'subjects') {
+                    // Calculate cumulative breakdown by subject
+                    const subjectTotals = {};
+                    weeklyAnalyticsHistory.forEach(week => {
+                        for (const subject in week.subjectBreakdown) {
+                            if (!subjectTotals[subject]) {
+                                subjectTotals[subject] = { mbeQuestions: 0, essayCount: 0, ptCount: 0, lectureCount: 0, reviewCount: 0, memorizationCount: 0 };
+                            }
+                            const breakdown = week.subjectBreakdown[subject];
+                            subjectTotals[subject].mbeQuestions += breakdown.mbeQuestions || 0;
+                            subjectTotals[subject].essayCount += breakdown.essayCount || 0;
+                            subjectTotals[subject].ptCount += breakdown.ptCount || 0;
+                            subjectTotals[subject].lectureCount += breakdown.lectureCount || 0;
+                            subjectTotals[subject].reviewCount += breakdown.reviewCount || 0;
+                            subjectTotals[subject].memorizationCount += breakdown.memorizationCount || 0; // Include new total
+                        }
+                    });
+
+                    // Sort subjects alphabetically
+                    const sortedSubjects = Object.keys(subjectTotals).sort();
+
+                    contentHTML += `<h4 class="text-lg font-bold mb-4">Cumulative Subject Breakdown</h4>`;
+                    contentHTML += `<div class="space-y-4">`;
+
+                    sortedSubjects.forEach(subject => {
+                        const total = subjectTotals[subject];
+                        const totalUnits = total.essayCount + total.ptCount + total.lectureCount + total.reviewCount + total.memorizationCount;
+                        
+                        // Don't show subjects that have no activity
+                        if (total.mbeQuestions === 0 && totalUnits === 0) return;
+
+                        contentHTML += `
+                            <div class="p-4 bg-gray-50 rounded-lg border border-gray-200">
+                                <h5 class="text-base font-bold text-gray-900 mb-2">${subject}</h5>
+                                <div class="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+                                    <p><span class="font-semibold text-blue-700">${total.mbeQuestions}</span> MBE Questions</p>
+                                    <p><span class="font-semibold text-red-700">${total.memorizationCount}</span> Memorization Sessions</p>
+                                    <p><span class="font-semibold text-green-700">${total.essayCount}</span> Essays (Outline/Write/Review)</p>
+                                    <p><span class="font-semibold text-indigo-700">${total.ptCount}</span> PTs Written/Reviewed</p>
+                                    <p><span class="font-semibold text-purple-700">${total.lectureCount}</span> Lectures Completed</p>
+                                    <p><span class="font-semibold text-yellow-700">${total.reviewCount}</span> Mistake Review Sessions</p>
+                                </div>
+                            </div>
+                        `;
+                    });
+
+                    contentHTML += `</div>`;
+                }
+
+                analyticsDisplay.innerHTML = contentHTML;
+            }
+
+
+            // --- INITIALIZE ---
+            initializeApp();
+        });
+    </script>
+</body>
+</html>
